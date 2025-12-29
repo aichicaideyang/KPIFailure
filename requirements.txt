@@ -1,0 +1,9 @@
+# Anomaly Transformer Dependencies
+torch>=1.8.0
+numpy>=1.19.0
+pandas>=1.2.0
+scikit-learn>=0.24.0
+
+# MCP Server Dependencies
+mcp>=1.0.0
+

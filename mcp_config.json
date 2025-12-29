@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "anomaly-transformer": {
+      "command": "python",
+      "args": ["/Users/skyoung/CODE/Anomaly-Transformer/mcp_server.py"],
+      "env": {}
+    }
+  }
+}
+
