@@ -22,6 +22,7 @@ from mcp.types import Tool, TextContent
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from model.AnomalyTransformer import AnomalyTransformer
+from utils.metric_alerts import alarm_times, corroborated_score
 
 
 def my_kl_loss(p, q):
@@ -315,6 +316,25 @@ async def list_tools() -> list[Tool]:
             },
         ),
         Tool(
+            name="detect_metric_alarms",
+            description="对齐指标异常分数和预测残差分数，融合后按连续确认与冷却间隔输出告警时间。",
+            inputSchema={
+                "type": "object",
+                "properties": {
+                    "times": {"type": "array", "items": {"type": "integer"},
+                              "description": "递增的 Unix 秒时间戳"},
+                    "metric_scores": {"type": "array", "items": {"type": "number"}},
+                    "residual_scores": {"type": "array", "items": {"type": "number"}},
+                    "threshold": {"type": "number"},
+                    "baseline_buckets": {"type": "integer", "minimum": 0, "default": 0},
+                    "confirmation_buckets": {"type": "integer", "minimum": 1, "default": 1},
+                    "cooldown_seconds": {"type": "integer", "minimum": 0, "default": 300},
+                    "residual_weight": {"type": "number", "minimum": 0, "maximum": 1, "default": .5},
+                },
+                "required": ["times", "metric_scores", "residual_scores", "threshold"],
+            },
+        ),
+        Tool(
             name="get_model_info",
             description="获取当前加载的模型信息，包括参数数量、设备、窗口大小等。",
             inputSchema={
@@ -376,6 +396,22 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[TextContent]:
                 type="text",
                 text=json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
             )]
+
+    elif name == "detect_metric_alarms":
+        try:
+            scores = corroborated_score(
+                arguments["metric_scores"], arguments["residual_scores"],
+                weight=arguments.get("residual_weight", .5),
+            )
+            timestamps = alarm_times(
+                arguments["times"], scores, start=arguments.get("baseline_buckets", 0),
+                threshold=arguments["threshold"], cooldown_seconds=arguments.get("cooldown_seconds", 300),
+                confirmation_buckets=arguments.get("confirmation_buckets", 1),
+            )
+            result = {"success": True, "alarm_timestamps": timestamps, "alarm_count": len(timestamps)}
+        except (KeyError, TypeError, ValueError) as exc:
+            result = {"success": False, "error": str(exc)}
+        return [TextContent(type="text", text=json.dumps(result, ensure_ascii=False, indent=2))]
 
     elif name == "get_model_info":
         result = detector.get_model_info()
